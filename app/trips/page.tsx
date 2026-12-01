@@ -8,13 +8,12 @@ import {
   updateTrip,
   deleteTrip,
   autoDispatchTrip,
-  getTripGpsTracks,
 } from "@/services/trip.service";
 import { getAllVehicles } from "@/services/vehicle.service";
 import { getAllRoutes } from "@/services/route.service";
 import { getAllAssignments, createAssignment } from "@/services/assignment.service";
 import { getAllDrivers } from "@/services/driver.service";
-import { TripResponse, TripRequest, TripStatus, TripGpsTrackResponse } from "@/types/trip";
+import { TripResponse, TripRequest, TripStatus } from "@/types/trip";
 import { VehicleResponse } from "@/types/vehicle";
 import { RouteResponse } from "@/types/route";
 import { DriverResponse } from "@/types/driver";
@@ -370,77 +369,6 @@ function TripModal({
   );
 }
 
-// ─── GPS Tracks Modal (Vẽ vệt đường) ───────────────────────────────────────────
-
-interface TracksModalProps {
-  trip: TripResponse;
-  tracks: TripGpsTrackResponse[];
-  onClose: () => void;
-}
-
-function TracksModal({ trip, tracks, onClose }: TracksModalProps) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-2xl rounded-2xl border border-gray-200 bg-white shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 bg-gray-50/50">
-          <div>
-            <h3 className="text-base font-bold text-gray-900">
-              Lộ trình tọa độ GPS (Vệt đường di chuyển)
-            </h3>
-            <p className="text-xs text-gray-500">
-              Chuyến: <strong className="text-gray-800">{trip.startLocation || "Điểm đi"}</strong> ➔ <strong className="text-gray-800">{trip.endLocation || "Điểm đến"}</strong> ({tracks.length} điểm GPS)
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="p-6 max-h-[60vh] overflow-y-auto">
-          {tracks.length === 0 ? (
-            <div className="py-12 text-center text-gray-400 text-sm">
-              Chưa có dữ liệu GPS nào được ghi nhận cho chuyến đi này.
-              <p className="text-xs text-gray-500 mt-1">Khi xe di chuyển và app Android phát GPS, hệ thống sẽ tự động vẽ vệt đường tại đây.</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-800 flex items-center justify-between">
-                <span>Tổng quãng đường đo theo GPS: <strong>{trip.distanceKm?.toFixed(2) || 0} km</strong></span>
-                <span>Tổng số tọa độ: <strong>{tracks.length} điểm</strong></span>
-              </div>
-              <div className="border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-100 text-xs font-mono">
-                {tracks.map((t, idx) => (
-                  <div key={t.id || idx} className="flex items-center justify-between px-4 py-2 hover:bg-gray-50">
-                    <span className="text-gray-500">#{idx + 1}</span>
-                    <span className="text-blue-600 font-semibold">{t.latitude.toFixed(6)}, {t.longitude.toFixed(6)}</span>
-                    <span className="text-gray-600">{t.speedKmh ? `${t.speedKmh.toFixed(1)} km/h` : "0.0 km/h"}</span>
-                    <span className="text-gray-400 text-[11px]">{formatDateTime(t.recordedAt)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="border-t border-gray-200 px-6 py-3.5 bg-gray-50/50 flex justify-end">
-          <button
-            onClick={onClose}
-            className="rounded-xl bg-gray-900 px-4 py-2 text-xs font-semibold text-white hover:bg-gray-800 transition-colors"
-          >
-            Đóng
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Reassign Driver Modal ────────────────────────────────────────────────────
 
 interface ReassignModalProps {
@@ -617,10 +545,6 @@ function TripsPageContent() {
   // Reassign Modal
   const [reassignTrip, setReassignTrip] = useState<TripResponse | null>(null);
 
-  // Tracks Modal
-  const [trackModalTrip, setTrackModalTrip] = useState<TripResponse | null>(null);
-  const [trackPoints, setTrackPoints] = useState<TripGpsTrackResponse[]>([]);
-
   // Load Trips
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -782,17 +706,6 @@ function TripsPageContent() {
     }
   };
 
-  // View GPS Tracks
-  const handleViewTracks = async (t: TripResponse) => {
-    try {
-      const tracks = await getTripGpsTracks(t.id);
-      setTrackPoints(tracks);
-      setTrackModalTrip(t);
-    } catch (err) {
-      alert("Lỗi tải tọa độ: " + (err as ApiError).message);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-6">
@@ -841,22 +754,22 @@ function TripsPageContent() {
                 key={st}
                 onClick={() => setSelectedStatus(st)}
                 className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all flex items-center gap-1.5 ${selectedStatus === st
-                    ? isReassign
-                      ? "bg-red-600 text-white shadow-md shadow-red-500/20"
-                      : "bg-blue-600 text-white shadow-sm"
-                    : isReassign
-                      ? "bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100"
-                      : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-100"
+                  ? isReassign
+                    ? "bg-red-600 text-white shadow-md shadow-red-500/20"
+                    : "bg-blue-600 text-white shadow-sm"
+                  : isReassign
+                    ? "bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100"
+                    : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-100"
                   }`}
               >
                 {isReassign && <span>⚠️</span>}
                 <span>{STATUS_LABELS[st]}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${selectedStatus === st
-                      ? "bg-white/20 text-white"
-                      : isReassign
-                        ? "bg-amber-200 text-amber-900"
-                        : "bg-gray-100 text-gray-700"
+                    ? "bg-white/20 text-white"
+                    : isReassign
+                      ? "bg-amber-200 text-amber-900"
+                      : "bg-gray-100 text-gray-700"
                     }`}
                 >
                   {count}
@@ -889,7 +802,6 @@ function TripsPageContent() {
                     <th className="px-5 py-3.5">Phương tiện & Tài xế</th>
                     <th className="px-5 py-3.5">Quãng đường</th>
                     <th className="px-5 py-3.5">Thời gian</th>
-                    <th className="px-5 py-3.5">An toàn & AI</th>
                     <th className="px-5 py-3.5">Trạng thái</th>
                     <th className="px-5 py-3.5 text-right">Thao tác</th>
                   </tr>
@@ -960,30 +872,6 @@ function TripsPageContent() {
                             Kết thúc: {formatDateTime(t.endTime)}
                           </div>
                         )}
-                      </td>
-
-                      {/* Safety & AI Badges */}
-                      <td className="px-5 py-4">
-                        <div className="flex flex-wrap gap-1.5 text-[11px]">
-                          <span className={`px-2 py-0.5 rounded-full border ${(t.somnolenceCount || 0) > 0
-                            ? "bg-red-50 text-red-600 border-red-200 font-bold"
-                            : "bg-gray-50 text-gray-500 border-gray-200"
-                            }`}>
-                            💤 {t.somnolenceCount || 0} Ngủ gật
-                          </span>
-                          <span className={`px-2 py-0.5 rounded-full border ${(t.incidentCount || 0) > 0
-                            ? "bg-amber-50 text-amber-600 border-amber-200 font-bold"
-                            : "bg-gray-50 text-gray-500 border-gray-200"
-                            }`}>
-                            ⚠️ {t.incidentCount || 0} Sự cố
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => handleViewTracks(t)}
-                          className="mt-1 text-[11px] text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1"
-                        >
-                          📍 {t.gpsTrackCount || 0} Tọa độ GPS (Xem vệt đường)
-                        </button>
                       </td>
 
                       {/* Status */}
@@ -1066,15 +954,6 @@ function TripsPageContent() {
           loading={modalLoading}
           error={modalError}
           isEdit={isEdit}
-        />
-      )}
-
-      {/* GPS Tracks Modal */}
-      {trackModalTrip && (
-        <TracksModal
-          trip={trackModalTrip}
-          tracks={trackPoints}
-          onClose={() => setTrackModalTrip(null)}
         />
       )}
     </div>
