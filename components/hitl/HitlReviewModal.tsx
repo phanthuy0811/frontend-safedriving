@@ -1,11 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { HitlCaseResponse } from "@/types/hitl";
+import { getProxiedImageUrl } from "@/utils/imageUrl";
 
 interface HitlReviewModalProps {
   hitlCase: HitlCaseResponse | null;
   onClose: () => void;
+  onConfirm?: (caseId: string) => void;
   onReviewed?: (updatedCase: HitlCaseResponse) => void;
 }
 
@@ -21,10 +23,20 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
 export default function HitlReviewModal({
   hitlCase,
   onClose,
+  onConfirm,
 }: HitlReviewModalProps) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [hitlCase?.id]);
+
   if (!hitlCase) return null;
 
   const alert = hitlCase.alert;
+  const resolvedSnapshotUrl = alert?.snapshot_url
+    ? getProxiedImageUrl(alert.snapshot_url)
+    : "";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
@@ -159,29 +171,27 @@ export default function HitlReviewModal({
 
                 <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100 flex items-center justify-center">
                   {alert?.snapshot_url ? (
-                    <>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                    !imgError ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
                       <img
-                        src={
-                          typeof window !== 'undefined' && window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
-                            ? alert.snapshot_url.replace('//localhost:9000', `//${window.location.hostname}:9000`).replace('//127.0.0.1:9000', `//${window.location.hostname}:9000`)
-                            : alert.snapshot_url
-                        }
+                        src={resolvedSnapshotUrl}
                         alt="Ảnh vi phạm"
                         className="h-full w-full object-cover"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = "none";
-                          const errDiv = document.getElementById("snapshot-error-msg");
-                          if (errDiv) errDiv.style.display = "flex";
-                        }}
+                        onError={() => setImgError(true)}
                       />
-                      <div id="snapshot-error-msg" style={{ display: "none" }} className="flex-col items-center justify-center p-6 text-amber-700 text-center">
+                    ) : (
+                      <div className="flex flex-col items-center justify-center p-6 text-amber-700 text-center">
                         <p className="text-xs font-medium">Không thể hiển thị ảnh từ MinIO S3</p>
-                        <a href={alert.snapshot_url} target="_blank" rel="noreferrer" className="text-[11px] underline text-blue-600 mt-1 block">
+                        <a
+                          href={alert.snapshot_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] underline text-blue-600 mt-1 block"
+                        >
                           Mở ảnh trực tiếp
                         </a>
                       </div>
-                    </>
+                    )
                   ) : (
                     <div className="text-center p-6 text-gray-400">
                       <svg
@@ -416,7 +426,19 @@ export default function HitlReviewModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end border-t border-gray-200 px-6 py-4 bg-gray-50/60">
+        <div className="flex items-center justify-end gap-2.5 border-t border-gray-200 px-6 py-4 bg-gray-50/60">
+          {onConfirm && (
+            <button
+              type="button"
+              onClick={() => onConfirm(hitlCase.id)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 active:scale-95 transition-all shadow-sm"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              Xác nhận
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

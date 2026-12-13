@@ -12,6 +12,7 @@ import { getAllVehicles } from "@/services/vehicle.service";
 import { DriverCreateRequest, DriverRequest, DriverResponse } from "@/types/driver";
 import { VehicleResponse } from "@/types/vehicle";
 import { ApiError } from "@/services/api.client";
+import { getProxiedImageUrl } from "@/utils/imageUrl";
 
 const EMPTY_CREATE_FORM: DriverCreateRequest = {
   username: "",
@@ -358,7 +359,7 @@ export default function DriversPage() {
                             {driver.urlImage ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
-                                src={driver.urlImage}
+                                src={getProxiedImageUrl(driver.urlImage)}
                                 alt="Driver"
                                 className="h-full w-full rounded-full object-cover"
                               />
@@ -883,7 +884,7 @@ export default function DriversPage() {
                     {viewingDriver.urlImage ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={viewingDriver.urlImage}
+                        src={getProxiedImageUrl(viewingDriver.urlImage)}
                         alt="Ảnh đại diện tài xế"
                         className="h-full w-full object-cover"
                       />
