@@ -2,8 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import HitlReviewModal from "@/components/hitl/HitlReviewModal";
-import { getHitlQueue, clearAllHitlCases } from "@/services/hitl.service";
-import { HitlCaseResponse } from "@/types/hitl";
+import { getHitlQueue, clearAllHitlCases, reviewHitlCase } from "@/services/hitl.service";
+import { HitlCaseResponse, HitlStatus } from "@/types/hitl";
 
 const ALERT_TYPE_LABELS: Record<string, string> = {
   DROWSINESS: "Ngủ gật",
@@ -13,27 +13,6 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
   SEATBELT: "Không thắt dây",
   NO_FACE: "Mất dấu khuôn mặt",
 };
-
-const CONFIRMED_IDS_KEY = "safe_driving_confirmed_hitl_ids";
-
-function loadConfirmedIds(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  try {
-    const raw = localStorage.getItem(CONFIRMED_IDS_KEY);
-    return raw ? new Set(JSON.parse(raw)) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-function saveConfirmedIds(ids: Set<string>) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(CONFIRMED_IDS_KEY, JSON.stringify(Array.from(ids)));
-  } catch {
-    // ignore storage errors
-  }
-}
 
 export default function HitlPage() {
   const [cases, setCases] = useState<HitlCaseResponse[]>([]);
@@ -49,11 +28,9 @@ export default function HitlPage() {
       setIsLoading(true);
       try {
         const response = await getHitlQueue(undefined, targetPage, 10);
-        const confirmedIds = loadConfirmedIds();
-        const visibleCases = (response.content || []).filter((c) => !confirmedIds.has(c.id));
-        setCases(visibleCases);
+        setCases(response.content || []);
         setTotalPages(response.totalPages || 1);
-        setTotalElements(Math.max(0, (response.totalElements || 0) - confirmedIds.size));
+        setTotalElements(response.totalElements || 0);
         setPage(response.number || 0);
       } catch (err) {
         console.error("Lỗi tải danh sách vi phạm:", err);
@@ -69,14 +46,23 @@ export default function HitlPage() {
     fetchCases(0);
   }, [fetchCases]);
 
-  const handleConfirmCase = (caseId: string) => {
-    const confirmedIds = loadConfirmedIds();
-    confirmedIds.add(caseId);
-    saveConfirmedIds(confirmedIds);
-    setCases((prev) => prev.filter((c) => c.id !== caseId));
-    setTotalElements((prev) => Math.max(0, prev - 1));
-    if (selectedCase?.id === caseId) {
-      setSelectedCase(null);
+  // Vi phạm được hệ thống tự ghi nhận (APPROVED). Manager có thể bác bỏ khi AI báo nhầm,
+  // hoặc khôi phục lại; quyết định lưu ở backend (POST /hitl/{id}/review) kèm người duyệt.
+  const handleReviewCase = async (caseId: string, decision: HitlStatus) => {
+    if (decision === "REJECTED" && !window.confirm("Bác bỏ vi phạm này (AI báo nhầm)?")) {
+      return;
+    }
+    try {
+      const updated = await reviewHitlCase(caseId, {
+        decision,
+        notes: decision === "REJECTED" ? "Manager bác bỏ: AI báo nhầm" : "Manager khôi phục vi phạm",
+      });
+      setCases((prev) => prev.map((c) => (c.id === caseId ? updated : c)));
+      if (selectedCase?.id === caseId) {
+        setSelectedCase(updated);
+      }
+    } catch (err) {
+      alert("Không thể cập nhật vi phạm: " + (err instanceof Error ? err.message : String(err)));
     }
   };
 
@@ -87,7 +73,6 @@ export default function HitlPage() {
     setIsClearing(true);
     try {
       await clearAllHitlCases();
-      saveConfirmedIds(new Set());
       await fetchCases(0);
     } catch (err) {
       alert("Không thể xóa dữ liệu: " + (err instanceof Error ? err.message : String(err)));
@@ -307,16 +292,26 @@ export default function HitlPage() {
                         </td>
                         <td className="px-4 py-3.5 whitespace-nowrap text-right">
                           <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleConfirmCase(c.id)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-95 transition-all"
-                            >
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                              </svg>
-                              <span>Xác nhận</span>
-                            </button>
+                            {c.status === "REJECTED" ? (
+                              <button
+                                type="button"
+                                onClick={() => handleReviewCase(c.id, "APPROVED")}
+                                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 shadow-sm hover:bg-gray-50 active:scale-95 transition-all"
+                              >
+                                <span>Đã bác bỏ · Khôi phục</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleReviewCase(c.id, "REJECTED")}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 shadow-sm hover:bg-red-50 active:scale-95 transition-all"
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                                <span>Bác bỏ</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => setSelectedCase(c)}
@@ -381,7 +376,7 @@ export default function HitlPage() {
       <HitlReviewModal
         hitlCase={selectedCase}
         onClose={() => setSelectedCase(null)}
-        onConfirm={handleConfirmCase}
+        onReview={handleReviewCase}
       />
     </div>
   );

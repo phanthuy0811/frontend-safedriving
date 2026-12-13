@@ -29,8 +29,6 @@ interface RealtimeContextType {
   dismissNotification: () => void;
   dismissAlcoholAlert: () => void;
   refreshPendingCount: () => Promise<void>;
-  requestStream: (driverId: string) => void;
-  stopStream: (driverId: string) => void;
   tripUpdateTimestamp: number;
 }
 
@@ -100,7 +98,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  
+  // WebSocket chỉ còn dùng cho cảnh báo nồng độ cồn (IoT); GPS và vi phạm AI đi qua SSE.
   const connectWs = useCallback(() => {
     if (typeof window === "undefined") return;
     const wsUrl = API_BASE_URL.replace("http://", "ws://").replace("https://", "wss://") + "/ws/realtime";
@@ -116,13 +114,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
-          if (msg.type === "CAMERA_FRAME") {
-            // High-fps stream: direct DOM update to avoid React re-renders
-            const imgEl = document.getElementById(`camera-stream-${msg.driverId}`);
-            if (imgEl) {
-              imgEl.setAttribute("src", "data:image/jpeg;base64," + msg.data);
-            }
-          } else if (msg.type === "ALCOHOL_VIOLATION_ALERT") {
+          if (msg.type === "ALCOHOL_VIOLATION_ALERT") {
             console.warn("🚨 [WS] Cảnh báo vi phạm nồng độ cồn nhận được:", msg);
             setAlcoholAlert({
               type: "ALCOHOL_VIOLATION_ALERT",
@@ -158,19 +150,6 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       console.error("WS error", err);
     }
   }, [playAlertSound]);
-
-  
-  const requestStream = useCallback((driverId: string) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN && driverId) {
-      wsRef.current.send(JSON.stringify({ type: "REQUEST_STREAM", driverId: Number(driverId) }));
-    }
-  }, []);
-
-  const stopStream = useCallback((driverId: string) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN && driverId) {
-      wsRef.current.send(JSON.stringify({ type: "STOP_STREAM", driverId: Number(driverId) }));
-    }
-  }, []);
 
   const connectSse = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -326,8 +305,6 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
         dismissNotification,
         dismissAlcoholAlert,
         refreshPendingCount,
-        requestStream,
-        stopStream,
         tripUpdateTimestamp,
       }}
     >
