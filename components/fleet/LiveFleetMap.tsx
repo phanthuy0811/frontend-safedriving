@@ -74,6 +74,33 @@ function calcDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: numb
   return R * c;
 }
 
+// Cùng quy tắc với backend (GeofenceServiceImpl.isHeadingIntoCore): chỉ cảnh báo khi xe đã ở trong lõi
+// (một nửa bán kính) hoặc đang đi về phía trước mà đường đi cắt qua lõi; đi sượt mép thì không cảnh báo.
+const GEOFENCE_CORE_RATIO = 0.5;
+const GEOFENCE_MIN_MOVE_M = 2;
+
+function isHeadingIntoCore(
+  prev: [number, number],
+  lat: number,
+  lng: number,
+  spotLat: number,
+  spotLng: number,
+  distance: number,
+  coreMeters: number
+) {
+  if (distance <= coreMeters) return true;
+  const mLat = 111320;
+  const mLng = mLat * Math.cos((lat * Math.PI) / 180);
+  const dx = (lng - prev[1]) * mLng;
+  const dy = (lat - prev[0]) * mLat;
+  const cx = (spotLng - lng) * mLng;
+  const cy = (spotLat - lat) * mLat;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return false;
+  if ((cx * dx + cy * dy) / len <= 0) return false; // điểm đen ở phía sau xe
+  return Math.abs(cx * dy - cy * dx) / len <= coreMeters; // xe sẽ đi qua cách tâm bao xa
+}
+
 export default function LiveFleetMap({
   vehicles,
   vehiclesGps,
@@ -113,6 +140,8 @@ export default function LiveFleetMap({
   // Tọa độ tuyến đường 9.4 km OSRM
   const waypointsRef = useRef<[number, number][]>([]);
   const simIndexRef = useRef<number>(0);
+  // Vị trí trước đó của xe mô phỏng, để suy ra hướng đi khi kiểm tra geofence
+  const lastGeoPosRef = useRef<[number, number] | null>(null);
   const simIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Vị trí tức thời của xe mô phỏng 30F-13579
@@ -638,9 +667,24 @@ export default function LiveFleetMap({
       description?: string;
     } | null = null;
 
+    const prev = lastGeoPosRef.current;
+    if (!prev) {
+      lastGeoPosRef.current = [lat, lng];
+      setActiveGeofenceAlert(null);
+      return;
+    }
+    if (calcDistanceMeters(prev[0], prev[1], lat, lng) < GEOFENCE_MIN_MOVE_M) {
+      return; // gần như đứng yên: giữ nguyên trạng thái cảnh báo hiện tại
+    }
+    lastGeoPosRef.current = [lat, lng];
+
     for (const spot of blackspots) {
       const d = calcDistanceMeters(lat, lng, spot.latitude, spot.longitude);
-      if (d <= (spot.radiusMeters || 200)) {
+      const radius = spot.radiusMeters || 200;
+      if (
+        d <= radius &&
+        isHeadingIntoCore(prev, lat, lng, spot.latitude, spot.longitude, d, radius * GEOFENCE_CORE_RATIO)
+      ) {
         alertFound = {
           spotName: spot.name,
           distance: Math.round(d),
@@ -674,6 +718,8 @@ export default function LiveFleetMap({
                 if (trailPolylineRef.current) {
                   trailPolylineRef.current.setLatLngs(updatedTrail);
                 }
+                // Xe vừa "nhảy" tới vị trí mới: lấy điểm liền trước làm mốc hướng đi
+                lastGeoPosRef.current = targetIdx > 0 ? allPts[targetIdx - 1] : null;
                 evaluateGeofence(pt[0], pt[1]);
               }
             } else if (st.is_running === false && simIndexRef.current < (st.total_points || 393)) {
@@ -742,6 +788,7 @@ export default function LiveFleetMap({
 
       const startIdx = Math.min(simStartIndex, pts.length - 1);
       simIndexRef.current = startIdx;
+      lastGeoPosRef.current = null;
 
       // Di chuyển xe tới điểm xuất phát
       const firstPt = pts[startIdx];
