@@ -240,28 +240,8 @@ export default function HitlPage() {
                           {alert?.ear_value !== undefined && (
                             <span className="mr-2">
                               EAR:{" "}
-                              <strong
-                                className={
-                                  alert.ear_value < 0.22
-                                    ? "text-red-600 font-bold"
-                                    : "text-gray-800"
-                                }
-                              >
+                              <strong className="text-gray-800">
                                 {alert.ear_value.toFixed(2)}
-                              </strong>
-                            </span>
-                          )}
-                          {alert?.perclos_value !== undefined && (
-                            <span>
-                              PERCLOS:{" "}
-                              <strong
-                                className={
-                                  alert.perclos_value > 0.15
-                                    ? "text-amber-600 font-bold"
-                                    : "text-gray-800"
-                                }
-                              >
-                                {(alert.perclos_value * 100).toFixed(0)}%
                               </strong>
                             </span>
                           )}

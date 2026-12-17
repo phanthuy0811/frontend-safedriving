@@ -268,26 +268,15 @@ export default function HitlReviewModal({
                     <span className="text-gray-500">
                       Tỷ lệ mở mắt (EAR - Eye Aspect Ratio)
                     </span>
-                    <span
-                      className={`font-mono font-bold ${
-                        (alert?.ear_value ?? 1) < 0.22
-                          ? "text-red-600"
-                          : "text-emerald-600"
-                      }`}
-                    >
+                    <span className="font-mono font-bold text-gray-700">
                       {alert?.ear_value !== undefined
                         ? alert.ear_value.toFixed(3)
-                        : "N/A"}{" "}
-                      {(alert?.ear_value ?? 1) < 0.22 && "(Nhắm mắt)"}
+                        : "N/A"}
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
                     <div
-                      className={`h-full ${
-                        (alert?.ear_value ?? 1) < 0.22
-                          ? "bg-red-500"
-                          : "bg-emerald-500"
-                      }`}
+                      className="h-full bg-blue-500"
                       style={{
                         width: `${Math.min(
                           ((alert?.ear_value || 0) / 0.4) * 100,
@@ -297,7 +286,8 @@ export default function HitlReviewModal({
                     />
                   </div>
                   <span className="text-[10px] text-gray-400">
-                    Ngưỡng báo động: &lt; 0.22 (Bình thường: 0.28 - 0.35)
+                    Chỉ số tham khảo. Cảnh báo buồn ngủ do mô hình AI quyết
+                    định (điểm ≥ 0.58)
                   </span>
                 </div>
 
@@ -309,7 +299,7 @@ export default function HitlReviewModal({
                     </span>
                     <span
                       className={`font-mono font-bold ${
-                        (alert?.mar_value ?? 0) > 0.6
+                        (alert?.mar_value ?? 0) > 0.65
                           ? "text-amber-600"
                           : "text-gray-700"
                       }`}
@@ -317,13 +307,13 @@ export default function HitlReviewModal({
                       {alert?.mar_value !== undefined
                         ? alert.mar_value.toFixed(3)
                         : "N/A"}{" "}
-                      {(alert?.mar_value ?? 0) > 0.6 && "(Ngáp)"}
+                      {(alert?.mar_value ?? 0) > 0.65 && "(Ngáp)"}
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
                     <div
                       className={`h-full ${
-                        (alert?.mar_value ?? 0) > 0.6
+                        (alert?.mar_value ?? 0) > 0.65
                           ? "bg-amber-500"
                           : "bg-blue-500"
                       }`}
@@ -336,43 +326,8 @@ export default function HitlReviewModal({
                     />
                   </div>
                   <span className="text-[10px] text-gray-400">
-                    Ngưỡng ngáp: &gt; 0.60
+                    Ngưỡng ngáp: &gt; 0.65
                   </span>
-                </div>
-
-                {/* PERCLOS */}
-                <div>
-                  <div className="flex justify-between mb-1">
-                    <span className="text-gray-500">
-                      Tỷ lệ nhắm mắt tích lũy 60s (PERCLOS)
-                    </span>
-                    <span
-                      className={`font-mono font-bold ${
-                        (alert?.perclos_value ?? 0) > 0.15
-                          ? "text-red-600"
-                          : "text-gray-700"
-                      }`}
-                    >
-                      {alert?.perclos_value !== undefined
-                        ? `${(alert.perclos_value * 100).toFixed(1)}%`
-                        : "N/A"}
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
-                    <div
-                      className={`h-full ${
-                        (alert?.perclos_value ?? 0) > 0.15
-                          ? "bg-red-500"
-                          : "bg-blue-600"
-                      }`}
-                      style={{
-                        width: `${Math.min(
-                          (alert?.perclos_value || 0) * 100 * 3,
-                          100
-                        )}%`,
-                      }}
-                    />
-                  </div>
                 </div>
 
                 {/* Head Pose */}
