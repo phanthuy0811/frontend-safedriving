@@ -9,12 +9,10 @@ import {
   deleteTrip,
   autoDispatchTrip,
 } from "@/services/trip.service";
-import { getAllVehicles } from "@/services/vehicle.service";
 import { getAllRoutes } from "@/services/route.service";
 import { getAllAssignments, createAssignment } from "@/services/assignment.service";
 import { getAllDrivers } from "@/services/driver.service";
 import { TripResponse, TripRequest, TripStatus } from "@/types/trip";
-import { VehicleResponse } from "@/types/vehicle";
 import { RouteResponse } from "@/types/route";
 import { DriverResponse } from "@/types/driver";
 import { ApiError } from "@/services/api.client";
@@ -76,21 +74,37 @@ function getLocalIsoDateTime(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const now = new Date();
-const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
+const tripMinuteFormatter = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
-const EMPTY_FORM: TripRequest = {
-  startLocation: "",
-  endLocation: "",
-  vehicleId: "",
-  driverId: "",
-  plannedStartTime: `${getLocalIsoDateTime(now)}:00`,
-  plannedEndTime: `${getLocalIsoDateTime(inOneHour)}:00`,
-  status: "PLANNED",
-  distanceKm: 0,
-  note: "",
-  routeId: "",
-};
+function tripLocalMinute(date: Date): string {
+  return tripMinuteFormatter.format(date).replace(" ", "T");
+}
+
+type TripForm = Omit<TripRequest, "vehicleId">;
+
+function createEmptyForm(): TripForm {
+  const now = new Date();
+  const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
+  return {
+    startLocation: "",
+    endLocation: "",
+    driverId: "",
+    plannedStartTime: toLocalDateTime(tripLocalMinute(now)),
+    plannedEndTime: toLocalDateTime(tripLocalMinute(inOneHour)),
+    status: "PLANNED",
+    distanceKm: 0,
+    note: "",
+    routeId: "",
+  };
+}
 
 // ─── Trip Modal ───────────────────────────────────────────────────────────────
 
@@ -98,9 +112,8 @@ interface ModalProps {
   title: string;
   onClose: () => void;
   onSubmit: () => void;
-  form: TripRequest;
-  setForm: (f: TripRequest) => void;
-  vehicles: VehicleResponse[];
+  form: TripForm;
+  setForm: (f: TripForm) => void;
   routes: RouteResponse[];
   loading: boolean;
   error: string | null;
@@ -113,7 +126,6 @@ function TripModal({
   onSubmit,
   form,
   setForm,
-  vehicles,
   routes,
   loading,
   error,
@@ -248,40 +260,21 @@ function TripModal({
             />
           </div>
 
-          {/* Vehicle Select & Distance Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block mb-1.5 text-xs font-semibold text-gray-700">
-                🚗 Phương tiện / Loại xe thực hiện
-              </label>
-              <select
-                value={form.vehicleId || ""}
-                onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}
-                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
-              >
-                <option value="">-- Chưa gán xe (gán sau) --</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plateNumber} ({v.vehicleTypeName || "Xe"} - {v.status === "AVAILABLE" ? "Sẵn sàng" : "Đang chạy"})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block mb-1.5 text-xs font-semibold text-gray-700">
-                📏 Cự ly dự kiến (km)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                placeholder="VD: 120"
-                value={form.distanceKm || ""}
-                onChange={(e) =>
-                  setForm({ ...form, distanceKm: parseFloat(e.target.value) || 0 })
-                }
-                className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
-              />
-            </div>
+          {/* Planned Distance */}
+          <div className="sm:w-1/2 sm:pr-1.5">
+            <label className="block mb-1.5 text-xs font-semibold text-gray-700">
+              📏 Cự ly dự kiến (km)
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              placeholder="VD: 120"
+              value={form.distanceKm || ""}
+              onChange={(e) =>
+                setForm({ ...form, distanceKm: parseFloat(e.target.value) || 0 })
+              }
+              className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
+            />
           </div>
 
           {/* Times Grid */}
@@ -292,6 +285,7 @@ function TripModal({
               </label>
               <input
                 type="datetime-local"
+                min={isEdit ? undefined : tripLocalMinute(new Date())}
                 value={toDateTimeLocal(form.plannedStartTime)}
                 onChange={(e) => {
                   const newStartTime = toLocalDateTime(e.target.value);
@@ -517,7 +511,6 @@ function TripsPageContent() {
   const searchParams = useSearchParams();
 
   const [trips, setTrips] = useState<TripResponse[]>([]);
-  const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
   const [routes, setRoutes] = useState<RouteResponse[]>([]);
   const [drivers, setDrivers] = useState<DriverResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -538,7 +531,7 @@ function TripsPageContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [form, setForm] = useState<TripRequest>(EMPTY_FORM);
+  const [form, setForm] = useState<TripForm>(createEmptyForm);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -550,9 +543,8 @@ function TripsPageContent() {
     setLoading(true);
     setError(null);
     try {
-      const [tripsData, vehiclesData, routesData, assignmentsData, driversData] = await Promise.all([
+      const [tripsData, routesData, assignmentsData, driversData] = await Promise.all([
         getAllTrips(),
-        getAllVehicles(),
         getAllRoutes(),
         getAllAssignments().catch(() => []),
         getAllDrivers().catch(() => []),
@@ -595,7 +587,6 @@ function TripsPageContent() {
         return t;
       });
       setTrips(enrichedTrips);
-      setVehicles(vehiclesData);
       setRoutes(routesData);
       setDrivers(driversData);
     } catch (err) {
@@ -633,6 +624,10 @@ function TripsPageContent() {
       setModalError("Vui lòng nhập điểm đến / trả khách");
       return;
     }
+    if (!isEdit && form.plannedStartTime && toDateTimeLocal(form.plannedStartTime) < tripLocalMinute(new Date())) {
+      setModalError("Giờ xuất phát dự kiến phải từ phút hiện tại trở đi.");
+      return;
+    }
 
     setModalLoading(true);
     setModalError(null);
@@ -656,7 +651,7 @@ function TripsPageContent() {
   const openCreateModal = () => {
     setIsEdit(false);
     setEditId(null);
-    setForm(EMPTY_FORM);
+    setForm(createEmptyForm());
     setModalError(null);
     setModalOpen(true);
   };
@@ -672,7 +667,6 @@ function TripsPageContent() {
     setForm({
       startLocation: t.startLocation || "",
       endLocation: t.endLocation || "",
-      vehicleId: t.vehicleId || "",
       driverId: t.driverId || "",
       plannedStartTime: t.plannedStartTime ? toLocalDateTime(t.plannedStartTime) : "",
       plannedEndTime: t.plannedEndTime ? toLocalDateTime(t.plannedEndTime) : "",
@@ -911,12 +905,14 @@ function TripsPageContent() {
                           Sửa
                         </button>
 
-                        <button
-                          onClick={() => handleDelete(t.id)}
-                          className="rounded-lg border border-red-200 px-2.5 py-1 text-xs text-red-600 hover:bg-red-50 transition-colors"
-                        >
-                          Xóa
-                        </button>
+                        {t.status !== "IN_PROGRESS" && (
+                          <button
+                            onClick={() => handleDelete(t.id)}
+                            className="rounded-lg border border-red-200 px-2.5 py-1 text-xs text-red-600 hover:bg-red-50 transition-colors"
+                          >
+                            Xóa
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -949,7 +945,6 @@ function TripsPageContent() {
           onSubmit={handleSubmit}
           form={form}
           setForm={setForm}
-          vehicles={vehicles}
           routes={routes}
           loading={modalLoading}
           error={modalError}
